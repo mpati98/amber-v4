@@ -148,6 +148,13 @@
       "when": 1794919979310,
       "tag": "0020_ats_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795880067115,
+      "tag": "0021_mon_khach",
+      "breakpoints": true
     }
   ]
 }

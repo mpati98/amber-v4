@@ -531,7 +531,10 @@ export const activityLogs = pgTable("activity_logs", {
   title: varchar("title", { length: 255 }).notNull(),
   metadata: jsonb("metadata"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  // Sương theo tòa / ngày có hoạt động (lib/world/load.ts) quét theo (user, nguồn, thời điểm) — migration 0021
+  index("activity_logs_user_id_source_created_at_idx").on(table.userId, table.source, table.createdAt),
+]);
 
 // Nguồn RSS quan tâm — chỉ lưu danh sách nguồn, KHÔNG lưu lịch sử bài viết
 export const feedSources = pgTable("feed_sources", {
@@ -1013,6 +1016,22 @@ export const syncCursors = pgTable(
     lastError: text("last_error"),
   },
   (table) => [primaryKey({ columns: [table.userId, table.source] })]
+);
+
+// Môn Khách đã được mời (Âm Dương Giới, migration 0021). Một dòng / (user, nhân vật); đã mời thì giữ, kể cả khi điều kiện không còn đạt.
+// character_id = id phía client (amber-world: "laiDo", "giong"…); riêng Chú Cuội "ở lại" là "cuoi" (lúc chỉ "hiện" thì không ghi dòng).
+export const userCharacters = pgTable(
+  "user_characters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    characterId: text("character_id").notNull(),
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
+    meta: jsonb("meta"),
+  },
+  (table) => [uniqueIndex("user_characters_user_id_character_id_key").on(table.userId, table.characterId)]
 );
 
 // ============================================================

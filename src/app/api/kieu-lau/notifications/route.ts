@@ -6,6 +6,7 @@ import { eq, and, ne, isNotNull, sql } from "drizzle-orm";
 import { formatVND } from "@/lib/currency";
 import { vnMonthBounds, vnToday } from "@/lib/vn-time";
 import { isDeadlineAlert } from "@/lib/deadline-alert";
+import { exceededBudgets } from "@/lib/finance-budget";
 
 type Alert = {
   id: string;
@@ -68,20 +69,14 @@ export const GET = withAuth(async (_req, userId) => {
         .from(financeTransactions)
         .where(and(eq(financeTransactions.projectId, currentFinance.id), eq(financeTransactions.kind, "EXPENSE")))
         .groupBy(financeTransactions.categoryId);
-      const spentByCategory = new Map(spentRows.map((r) => [r.categoryId, Number(r.total)]));
-
-      for (const b of budgets) {
-        const spent = spentByCategory.get(b.categoryId) ?? 0;
-        const limit = Number(b.limitAmount);
-        if (spent > limit) {
-          alerts.push({
-            id: `budget:${b.id}`,
-            kind: "BUDGET_EXCEEDED",
-            title: `Vượt ngân sách "${b.category?.name ?? "?"}"`,
-            detail: `${formatVND(spent)} / ${formatVND(limit)}`,
-            href: `/finance/${currentFinance.id}`,
-          });
-        }
+      for (const { budget: b, spent, limit } of exceededBudgets(budgets, spentRows)) {
+        alerts.push({
+          id: `budget:${b.id}`,
+          kind: "BUDGET_EXCEEDED",
+          title: `Vượt ngân sách "${b.category?.name ?? "?"}"`,
+          detail: `${formatVND(spent)} / ${formatVND(limit)}`,
+          href: `/finance/${currentFinance.id}`,
+        });
       }
     }
   }

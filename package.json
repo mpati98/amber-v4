@@ -11,7 +11,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:baseline": "tsx scripts/baseline-migrations.ts",
     "db:studio": "drizzle-kit studio",
-    "test": "tsx --test src/lib/*.test.ts",
+    "test": "tsx --test src/lib/*.test.ts src/lib/world/*.test.ts",
     "test:brain-logs": "tsx scripts/brain-logs-e2e.ts",
     "test:routines": "tsx scripts/routines-workout-e2e.ts",
     "test:music": "tsx scripts/music-tracks-e2e.ts",

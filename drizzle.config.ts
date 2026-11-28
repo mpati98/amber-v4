@@ -62,5 +62,6 @@ export default defineConfig({
     "exemption_cards",
     "ats_tasks",
     "sync_cursors",
+    "user_characters",
   ],
 });

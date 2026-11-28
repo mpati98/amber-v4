@@ -22,6 +22,8 @@ const SELF_AUTH_API_PREFIXES = [
   "/api/tra-dinh",
   // Nhật ký amber-brain (dataset fine-tune): đọc/đánh giá từ Flutter, ingest từ brain.
   "/api/brain-logs",
+  // Âm Dương Giới: trạng thái Môn Khách / sương (GET /api/world/state).
+  "/api/world",
   // Nhạc cá nhân — API thường tự bọc withAuth; route stream dùng signed token
   // theo track trong query vì HTML audio không thể gửi Authorization header.
   "/api/music",
