@@ -188,8 +188,10 @@ thay vì `blobUrl`. Stream relay hỗ trợ HTTP Range để seek được.
 
 - **Backend** deploy bằng `git push origin main` (project Vercel `amber-v4` nối GitHub `mpati98/amber-v4`, nhánh `main`;
   alias `api.duangmai.io.vn`). Build ~40 giây. Deploy backend TRƯỚC, Flutter sau.
-- **Đang chạy** (29/11/2026): `dpl_8LiJhQBjZF2dAsKqi5FxAqJxmUPY`, build từ commit `6acdc15` (Môn Khách: `GET /api/world/state`, migration 0021 — xem mục Môn Khách).
-  Smoke: `/api/health` 200, `/api/world/state` không token 401, preflight từ `amber.duangmai.io.vn` 204. **Mốc rollback**: `dpl_CWVs8HwzB6vvAZER51v34qUSf9sU` (`ba91e62`, chạy được trên schema mới — 0021 chỉ thêm).
+- **Đang chạy** (29/11/2026): `dpl_AhpvQTGGa1XXKWqngwXpT3ebUbsi`, build từ commit `b1ba3cb` (Môn Khách bước 5: đạo diễn lời thoại `line` trong `/api/world/state`, `lib/kieu-lau-alerts.ts`).
+  `/api/health` 200 (lần này KHÔNG gọi `/api/world/state` trên production — chủ dự án yêu cầu). **Mốc rollback**: `dpl_8LiJhQBjZF2dAsKqi5FxAqJxmUPY` (`6acdc15`, bản trước, không có `line`).
+- Bản trước (29/11/2026): `dpl_8LiJhQBjZF2dAsKqi5FxAqJxmUPY`, build từ commit `6acdc15` (Môn Khách: `GET /api/world/state`, migration 0021 — xem mục Môn Khách).
+  Smoke: `/api/health` 200, `/api/world/state` không token 401, preflight từ `amber.duangmai.io.vn` 204. Mốc rollback của nó: `dpl_CWVs8HwzB6vvAZER51v34qUSf9sU` (`ba91e62`, chạy được trên schema mới — 0021 chỉ thêm).
 - Bản trước (17/11/2026): `dpl_CWVs8HwzB6vvAZER51v34qUSf9sU`, build từ commit `ba91e62` (merge task ats-app, migration 0020; xem mục Task ats-app). Đợt trước (07/11, luyện AI / PRACTICE): `dpl_GnH36PhDwqLmo6a6pzoXyMHF1wJu`, commit `ff7dee8` (migration 0012 `7ed63b1`, API logs `7c9b376`,
   overview `bb30e97`, rà `study_logs` + test `ff7dee8`). **Mốc rollback** (bản trước đó, kho thẻ 06/11): `dpl_8iQN7PQ4QVvsvwzinxXeyCfThF3R` (`1942261`); trước nữa
   `dpl_ALbgRnUGVcT1YAqT4M7YC8FEVYxE` (`965f324`, nhạc 24/10) và `dpl_5pfMRSrbGyDx6oHUgMuffd2mQ31t` (`7aeee22`). Rollback: `vercel rollback <id>` (khôi phục lại: `vercel promote <id>`) hoặc promote từ dashboard. DB không tự lùi —
@@ -383,7 +385,14 @@ Production 29/11/2026: mốc PITR `2026-11-29T00:03:36Z` (không có nhánh sao 
   Gióng: phút ngày = `duration_minutes`, không ghi thì cộng bài DURATION. Bà Chúa Kho: tháng đã kết thúc, có ngân sách, không mục nào vượt (`lib/finance-budget.ts` `exceededBudgets`, dùng chung với cảnh báo Kiều Lâu); thiếu tháng / không ngân sách làm đứt chuỗi.
   Ngày có hoạt động (Ông Táo, Cuội) = activity_logs (trừ EXCLUDED) ∪ routine_logs ∪ study_logs ∪ study_card_reviews ∪ sleep_logs. Sương: Nghị Sự Đường thêm routine_logs; Trà Đình thêm study_logs + lượt ôn thẻ;
   Tàng Kinh Các = LEARN + publications / documents / highlights (bảng dùng chung, không user_id); 0 ngày = 0 → ≥ 5 ngày = 1, chưa từng = 1.
-- Kiểm: `npm test` (gồm `src/lib/world/*.test.ts`), `npx tsx scripts/world-state-e2e.ts` (DEV, cần `npm run dev`; 26 kiểm, gồm chuỗi Tiếng Anh 30 / 50 ngày trên môn tạm). `scripts/economy-e2e.ts` thỉnh thoảng (~2/7 lần, có từ trước) lỗi deadlock ở bước dọn `delete from users`
+- **Đạo diễn lời thoại** (bước 5, `lib/world/director.ts`, thuần, test `director.test.ts`): phản hồi có thêm `line: {characterId, context, vars} | null` — TỐI ĐA một câu chủ động / lần gọi;
+  câu chữ ở client (gói character `pickLines`). Ưu tiên: a. ra mắt (`meta.introducedAt` trống, `unlockedAt` cũ nhất trước, trùng thì theo id; Cuội dùng `o_lai`) → b. Cuội đang hiện → `suong_day` | `du_do`
+  → c. chào sáng (lần đầu trong ngày VN, 05:00 ≤ giờ < 11:00; ghi `meta.greetedOn` vào dòng `amber` — dòng này chỉ giữ meta, phản hồi vẫn `unlockedAt: null`) → d. tòa sương ≥ 0,6 (đậm nhất trước):
+  chủ tòa đã mời (traSu, thuDong, laiDo; Nghị Sự Đường = amber) nói `nhac_viec` nếu đủ biến, không thì `suong_day`; chưa mời ⇒ amber → e. đủ mục tiêu Tiếng Anh hôm nay → `khen` → f. `tan_gau` ngẫu nhiên.
+  Ngữ cảnh chỉ được chọn khi đủ biến mà ít nhất một câu mẫu cần: `CONTEXT_VARS` chép từ gói `lineVarSets` (`f91b717`) — **đổi câu mẫu có thêm / bớt biến ⇒ cập nhật hằng số này**.
+  Biến: zone, streak, minutes / goal / remaining (phút Tiếng Anh hôm nay), task_count / task / hours (việc hạn hôm nay hoặc quá hạn, gấp nhất trước), count (số cảnh báo Kiều Lâu — server không lưu "đã đọc").
+  Ghi `introducedAt` / `greetedOn` bằng câu lệnh có điều kiện: gọi song song chỉ một lần nhận câu ra mắt / chào sáng, lần kia `line: null`. `lib/kieu-lau-alerts.ts` (`loadKieuLauAlerts`) tách từ route notifications, dùng chung.
+- Kiểm: `npm test` (gồm `src/lib/world/*.test.ts`), `npx tsx scripts/world-state-e2e.ts` (DEV, cần `npm run dev`; 38 kiểm: luật, chuỗi Tiếng Anh 30 / 50 ngày trên môn tạm, hàng đợi ra mắt, chào sáng 06/07/12 giờ, sương Trà Đình, cảnh báo Kiều Lâu). `scripts/economy-e2e.ts` thỉnh thoảng (~2/7 lần, có từ trước) lỗi deadlock ở bước dọn `delete from users`
   (tranh khoá `ledger_entries` với đồng bộ kinh tế chạy nền `after()` của request cuối) — mọi bước kiểm vẫn đạt.
 
 ## Việc còn treo (chưa quyết)
