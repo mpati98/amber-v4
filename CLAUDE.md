@@ -19,7 +19,7 @@ npx tsx scripts/create-admin.ts <email> <password>   # tạo user / đặt lại
 ```
 
 ```bash
-npm test                  # unit test (tsx --test src/lib/*.test.ts) — không cần DB
+npm test                  # unit test (tsx --test src/lib/*.test.ts src/lib/world/*.test.ts) — không cần DB
 npm run test:brain-logs   # tích hợp /api/brain-logs trên Neon DEV (cần npm run dev)
 npm run test:routines     # tích hợp việc hằng ngày + buổi tập trên Neon DEV (cần npm run dev)
 npm run test:music      # tích hợp nhạc + Vercel Blob trên Neon DEV (cần npm run dev)
@@ -60,7 +60,7 @@ Vercel nên dùng host `-pooler` của main.
 
 ```
 src/
-  app/api/**/route.ts   96 route handler (06/11/2026; không có page/layout nào — build vẫn chạy)
+  app/api/**/route.ts   107 route handler (21/11/2026; không có page/layout nào — build vẫn chạy)
   db/index.ts           postgres.js + drizzle, { max: 5, prepare: false, idle_timeout: 20 }
   db/schema.ts          toàn bộ schema Drizzle (1 file)
   lib/                  helper dùng chung (xem dưới)
@@ -83,7 +83,7 @@ vercel.json             regions ["sin1"] (gần Neon Singapore) + 1 cron: /api/d
   ngẫu nhiên, lưu hash SHA-256 trong `refresh_tokens`, sống **30 ngày**, xoay
   vòng (dùng xong xoá). Đổi mật khẩu xoá toàn bộ refresh token của user.
 - Route public (không withAuth, cố ý): `/api/mobile/auth/{login,refresh,logout}`,
-  `/api/auth/*` (NextAuth + `register` tự đóng 403 khi đã có user), `/api/public/*`, `/api/health`.
+  `/api/auth/*` (NextAuth + `register` tự đóng 403 khi đã có user), `/api/public/*`, `/api/health`, `/api/du-an/ats-tasks/cron` (xác thực bằng `CRON_SECRET`, không phải phiên).
 - **`proxy.ts`**: mọi prefix trong `SELF_AUTH_API_PREFIXES` được proxy cho qua
   (route tự check bằng withAuth — **route nào quên withAuth sẽ mở công khai**),
   OPTIONS trả 204 cho preflight. Public routes (không auth) trong
@@ -188,7 +188,9 @@ thay vì `blobUrl`. Stream relay hỗ trợ HTTP Range để seek được.
 
 - **Backend** deploy bằng `git push origin main` (project Vercel `amber-v4` nối GitHub `mpati98/amber-v4`, nhánh `main`;
   alias `api.duangmai.io.vn`). Build ~40 giây. Deploy backend TRƯỚC, Flutter sau.
-- **Đang chạy** (07/11/2026): `dpl_GnH36PhDwqLmo6a6pzoXyMHF1wJu`, build từ commit `ff7dee8` (đợt luyện AI / PRACTICE: migration 0012 `7ed63b1`, API logs `7c9b376`,
+- **Đang chạy** (29/11/2026): `dpl_8LiJhQBjZF2dAsKqi5FxAqJxmUPY`, build từ commit `6acdc15` (Môn Khách: `GET /api/world/state`, migration 0021 — xem mục Môn Khách).
+  Smoke: `/api/health` 200, `/api/world/state` không token 401, preflight từ `amber.duangmai.io.vn` 204. **Mốc rollback**: `dpl_CWVs8HwzB6vvAZER51v34qUSf9sU` (`ba91e62`, chạy được trên schema mới — 0021 chỉ thêm).
+- Bản trước (17/11/2026): `dpl_CWVs8HwzB6vvAZER51v34qUSf9sU`, build từ commit `ba91e62` (merge task ats-app, migration 0020; xem mục Task ats-app). Đợt trước (07/11, luyện AI / PRACTICE): `dpl_GnH36PhDwqLmo6a6pzoXyMHF1wJu`, commit `ff7dee8` (migration 0012 `7ed63b1`, API logs `7c9b376`,
   overview `bb30e97`, rà `study_logs` + test `ff7dee8`). **Mốc rollback** (bản trước đó, kho thẻ 06/11): `dpl_8iQN7PQ4QVvsvwzinxXeyCfThF3R` (`1942261`); trước nữa
   `dpl_ALbgRnUGVcT1YAqT4M7YC8FEVYxE` (`965f324`, nhạc 24/10) và `dpl_5pfMRSrbGyDx6oHUgMuffd2mQ31t` (`7aeee22`). Rollback: `vercel rollback <id>` (khôi phục lại: `vercel promote <id>`) hoặc promote từ dashboard. DB không tự lùi —
   migration chỉ thêm cột/bảng/giá trị enum nên bản cũ chạy được trên schema mới (đã kiểm với 0009; 0011 và 0012 là suy luận, chưa thử trên production). **Rủi ro rollback sau 0012**: `ADD VALUE 'PRACTICE'` không gỡ được;
@@ -363,6 +365,27 @@ Env `ATS_TASKS_URL`, `ATS_TASKS_TOKEN`, `CRON_SECRET`, `ATS_SYNC_USER_ID` đã �
 - Kiểm: `npm test` (`ats-tasks.test.ts`, `ats-client.test.ts` với fetch giả, `cron-auth.test.ts`); `npx tsx scripts/ats-sync-e2e.ts` (DEV, ats-app GIẢ chạy trong script ở :4599 —
   cách khởi động dev server ghi ở đầu file; 57 task, idempotent, sửa/xoá, 401, ids rỗng, cron, đồng bộ nền, nhật ký; xoá user tạm ở cuối).
 
+## Môn Khách — luật mời (28/11/2026, migration `0021_mon_khach`, lên production 29/11/2026)
+
+Kế hoạch: `../plan/mon-khach-tich-hop-ke-hoach.md` (mục 3). **0021 đã áp DEV và production** (bảng `user_characters` + index `activity_logs (user_id, source, created_at)`; chỉ thêm ⇒ bản cũ chạy được).
+Production 29/11/2026: mốc PITR `2026-11-29T00:03:36Z` (không có nhánh sao lưu — máy không có `neonctl`), `__drizzle_migrations` 20 → 21 (0014 vẫn bỏ qua), 52 → 53 bảng; mọi bảng cũ giữ số dòng
+(`users` 1, `projects` 6, `tasks` 2, `finance_transactions` 46, `activity_logs` 69, `study_subjects` 2, `ats_tasks` 57…), số dư ví Cash 2.185.000 / Momo −3.350.565 không đổi.
+  Lần gọi production đầu tiên (29/11/2026, tài khoản thật): mời **Ông Táo** (hoạt động đầu tiên cách 68 ngày) → 1 dòng `user_characters` + hoạt động Kiều Lâu "Ông Táo đã dọn đến trạch viện";
+  Cuội `present` (vắng ≥ 3 ngày), sương 4 tòa = 1, chuỗi Tiếng Anh 0 → cá chép dạng 1, Bà Chúa Kho 1/3 tháng.
+
+- `GET /api/world/state` (withAuth; prefix MỚI `/api/world` đã thêm vào `proxy.ts` + CORS): `{today, streakEnglish, carpStage, fog: {nghisu, tangkinh, tradinh, kieulau}, characters: [{id, name, unlocked, unlockedAt, progress}] (đủ 9),
+  cuoi: {present, stayed}, newlyUnlocked}`. Luật tính lười lúc gọi; đạt mà chưa có dòng ⇒ `INSERT … ON CONFLICT DO NOTHING` (chỉ dòng vừa chèn vào `newlyUnlocked`) + `logActivity` KIEU_LAU `mon_khach.moved_in`
+  "<tên> đã dọn đến trạch viện", cùng một transaction. Đã mời thì giữ (không bao giờ xoá dòng). Amber, Cá Chép luôn `unlocked` (không có dòng). Cuội: `stayed` = có dòng `cuoi`; `present` chỉ khi chưa stayed.
+- `lib/world/rules.ts` toàn hàm thuần (test `rules.test.ts`), `lib/world/load.ts` tải dữ liệu thô (nhìn lùi 400 ngày, ngày VN), `lib/world/state.ts` (`evaluateWorld` thuần + `buildWorldState`), `lib/world/config.ts`:
+  `ENGLISH_SUBJECT_ID` = `bf3b00c5-e9be-46d8-9be0-358887d2ecdd` (môn Tiếng Anh production; DEV không có môn này ⇒ chuỗi 0; e2e tiêm môn tạm qua tham số `englishSubjectId` của `buildWorldState`, route không truyền), `EXCLUDED_ACTIONS` (`ats.synced`, `study_course.purged_expired`, `mon_khach.moved_in` — không tính là hoạt động), ngưỡng.
+- Ngữ nghĩa: Gióng / Lái Đò / Bà Chúa Kho xét MỌI lần đạt trong cửa sổ 400 ngày (đạt trước khi có tính năng vẫn được mời); Trà Sư theo chuỗi hiện tại; `progress` luôn là trạng thái hiện tại.
+  Lái Đò: tuần đã hết (CN ≤ hôm nay), mọi cặp (routine, ngày) đến hạn đều xong; routine chỉ bị đòi từ ngày tạo tới trước ngày lưu trữ; routine STUDY mà môn chưa đặt mục tiêu bị bỏ qua.
+  Gióng: phút ngày = `duration_minutes`, không ghi thì cộng bài DURATION. Bà Chúa Kho: tháng đã kết thúc, có ngân sách, không mục nào vượt (`lib/finance-budget.ts` `exceededBudgets`, dùng chung với cảnh báo Kiều Lâu); thiếu tháng / không ngân sách làm đứt chuỗi.
+  Ngày có hoạt động (Ông Táo, Cuội) = activity_logs (trừ EXCLUDED) ∪ routine_logs ∪ study_logs ∪ study_card_reviews ∪ sleep_logs. Sương: Nghị Sự Đường thêm routine_logs; Trà Đình thêm study_logs + lượt ôn thẻ;
+  Tàng Kinh Các = LEARN + publications / documents / highlights (bảng dùng chung, không user_id); 0 ngày = 0 → ≥ 5 ngày = 1, chưa từng = 1.
+- Kiểm: `npm test` (gồm `src/lib/world/*.test.ts`), `npx tsx scripts/world-state-e2e.ts` (DEV, cần `npm run dev`; 26 kiểm, gồm chuỗi Tiếng Anh 30 / 50 ngày trên môn tạm). `scripts/economy-e2e.ts` thỉnh thoảng (~2/7 lần, có từ trước) lỗi deadlock ở bước dọn `delete from users`
+  (tranh khoá `ledger_entries` với đồng bộ kinh tế chạy nền `after()` của request cuối) — mọi bước kiểm vẫn đạt.
+
 ## Việc còn treo (chưa quyết)
 
 - Kết thúc buổi Trà Đình và bài test đầu vào **ghi đè** toàn bộ điểm kỹ năng AI
@@ -448,7 +471,7 @@ Mọi route dùng `withAuth`, zod, JSON trần, và **mọi truy vấn lọc the
 - `PATCH /logs/[id]` của buổi CARD_REVIEW chỉ đổi `minutes` và `note`; gửi `activity` khác → 400 `activity_locked`.
 - Mọi response log (`GET /logs`, `log` của POST/PATCH, `logs` của lịch) có thêm `activity`. `logActivity` ghi "Ôn thẻ N phút: <môn>".
 
-### Hàm thuần trong `src/lib` (có unit test, không cần DB; `npm test` = 259 test)
+### Hàm thuần trong `src/lib` (có unit test, không cần DB; `npm test` = 352 test)
 
 | File | Làm gì |
 |---|---|
@@ -492,7 +515,7 @@ Phần dùng DB (không thuần): `study-card-plan.ts` (`ensureDayPlan`, `loadDa
 ### Kiểm thử e2e (Neon DEV, cần `npm run dev` ở :3000; từ chối chạy nếu `DATABASE_URL` trùng host production; tự tạo user tạm và xoá ở `finally`)
 
 ```bash
-npm test                                       # 259 unit test, không cần DB
+npm test                                       # 352 unit test, không cần DB
 npx tsx scripts/study-cards-e2e.ts             # CRUD, parse, import (kể cả nhập song song), lọc, phân trang, phân quyền
 npx tsx scripts/study-cards-queue-e2e.ts       # kế hoạch ngày, review, mọi mã 409, ôn song song, khối cards của overview
 npx tsx scripts/study-cards-insights-e2e.ts    # nhóm khó, ngưỡng 10, kỳ 7/30/90, topics (gài thẻ + lượt ôn thẳng vào DB)
