@@ -8,7 +8,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activityLogs, financeAccounts, financeBudgets, financeCategories, financeTransactions, projects, routineLogs, routines, studyLogs, studySubjects,
-  userCharacters, users,
+  tasks, userCharacters, users,
 } from "@/db/schema";
 import { signAccessToken } from "@/lib/mobile-auth";
 import { addDaysIso } from "@/lib/deadline-alert";
@@ -36,6 +36,7 @@ async function main() {
   const back = (n: number) => addDaysIso(today, -n);
   const mk = async () => (await db.insert(users).values({ email: `world-state-e2e-${randomUUID()}@example.invalid`, passwordHash: "x" }).returning({ id: users.id }))[0];
   const a = await mk(), b = await mk(), c = await mk(), d = await mk();
+  const extraUsers: string[] = [];
   try {
     const A = await signAccessToken(a.id), B = await signAccessToken(b.id), C = await signAccessToken(c.id);
     check("401 không token", (await call(null, "/world/state")).s === 401);
@@ -71,6 +72,8 @@ async function main() {
     const m1 = byId(s1);
     const expected = ["ongTao", "laiDo", "giong", "baChuaKho", "cuoi"];
     check("lần 1: newlyUnlocked có Ông Táo, Lái Đò, Cậu Gióng, Bà Chúa Kho, Chú Cuội", expected.every((id) => s1.j.newlyUnlocked.includes(id)), s1.j.newlyUnlocked);
+    const intro1 = s1.j.line;
+    check("lần 1: câu chủ động = ra mắt (gap_lan_dau / Cuội o_lai) của một người vừa mời", !!intro1 && ["gap_lan_dau", "o_lai"].includes(intro1.context) && s1.j.newlyUnlocked.includes(intro1.characterId), intro1);
     check("lần 1: không mời Trà Sư (chưa có môn Tiếng Anh / chuỗi 0)", !m1.get("traSu")?.unlocked && !s1.j.newlyUnlocked.includes("traSu"), m1.get("traSu"));
     check("amber + cá chép luôn có mặt, không có unlockedAt", m1.get("amber")?.unlocked === true && m1.get("caChep")?.unlocked === true && m1.get("amber")?.unlockedAt === null);
     check("chuỗi 0 → carpStage 1", s1.j.streakEnglish === 0 && s1.j.carpStage === 1, s1.j);
@@ -89,6 +92,15 @@ async function main() {
     // ---- lần 2: idempotent ----
     const s2 = await call(A, "/world/state");
     check("lần 2: newlyUnlocked rỗng", s2.s === 200 && s2.j.newlyUnlocked.length === 0, s2.j?.newlyUnlocked);
+    // hàng đợi ra mắt: mỗi lần gọi một người, không lặp; hết hàng thì sang câu khác
+    const introduced = [intro1.characterId];
+    let lineN = s2.j.line;
+    for (let k = 0; k < 8 && lineN && ["gap_lan_dau", "o_lai"].includes(lineN.context); k++) { introduced.push(lineN.characterId); lineN = (await call(A, "/world/state")).j.line; }
+    check(`ra mắt lần lượt, mỗi lần một người, đủ ${s1.j.newlyUnlocked.length} người, không lặp`, introduced.length === s1.j.newlyUnlocked.length && new Set(introduced).size === introduced.length
+      && [...introduced].sort().join() === [...s1.j.newlyUnlocked].sort().join(), { introduced, newly: s1.j.newlyUnlocked });
+    check("hết hàng đợi ra mắt: câu sau không còn là ra mắt", !lineN || !["gap_lan_dau", "o_lai"].includes(lineN.context), lineN);
+    const metaRows = await db.select().from(userCharacters).where(eq(userCharacters.userId, a.id));
+    check("mọi người đã ra mắt có meta.introducedAt", introduced.every((id) => (metaRows.find((r) => r.characterId === id)?.meta as { introducedAt?: string } | null)?.introducedAt), metaRows.map((r) => [r.characterId, r.meta]));
     check("lần 2: unlockedAt không đổi", s2.j.characters.every((x: { id: string; unlockedAt: string | null }) => x.unlockedAt === m1.get(x.id)?.unlockedAt));
     check("lần 2: không ghi thêm hoạt động", (await db.select().from(activityLogs).where(and(eq(activityLogs.userId, a.id), eq(activityLogs.action, MOVED_IN_ACTION)))).length === moved.length);
 
@@ -111,6 +123,7 @@ async function main() {
     const wantB = thu ? ["ongTao", "thuDong"] : ["ongTao"];
     check("song song: mọi lần 200, mỗi Môn Khách mời đúng 1 lần, không trùng dòng", par.every((p) => p.s === 200)
       && [...allNew].sort().join() === wantB.join() && rowsB.length === wantB.length, { allNew, rows: rowsB.length });
+    check("song song: đúng một lần gọi nhận câu ra mắt Ông Táo", par.filter((p) => p.j.line?.context === "gap_lan_dau" && p.j.line.characterId === "ongTao").length === 1, par.map((p) => p.j.line));
     check("B: Cuội hiện (vắng ≥ 3 ngày, chưa ở lại)", par[0].j.cuoi.present === true && par[0].j.cuoi.stayed === false, par[0].j.cuoi);
     check("B: Trà Đình sương 1 (40 ngày)", par[0].j.fog.tradinh === 1, par[0].j.fog);
 
@@ -138,13 +151,47 @@ async function main() {
       && !e50.newlyUnlocked.includes("traSu"), { streak: e50.streakEnglish, carp: e50.carpStage, newly: e50.newlyUnlocked });
     await db.insert(studyLogs).values({ userId: d.id, subjectId: subj.id, logDate: back(25), minutes: 5 }); // thêm 5 phút ngày đã đủ: không đổi chuỗi
     check("thêm buổi 5 phút vào một ngày đã đủ: chuỗi vẫn 50", (await buildWorldState(d.id, new Date(), { englishSubjectId: subj.id })).streakEnglish === 50);
+    // ---- chào sáng (user E): gọi trong tiến trình với now cố định 06:00 / 07:00 / 12:00 giờ VN của hôm nay ----
+    const e = await mk(); extraUsers.push(e.id);
+    await db.insert(tasks).values({ userId: e.id, title: "Viết báo cáo", status: "PREP", dueDate: today, importance: 3, urgency: 3 });
+    const at = (h: number) => new Date(vnDayStart(today).getTime() + h * 3600_000);
+    const g6 = await buildWorldState(e.id, at(6));
+    check("06:00 lần đầu trong ngày: amber.chao_sang với {task}, {task_count}", g6.line?.characterId === "amber" && g6.line.context === "chao_sang" && g6.line.vars.task === "Viết báo cáo" && g6.line.vars.task_count === 1, g6.line);
+    const g7 = await buildWorldState(e.id, at(7));
+    check("07:00 cùng ngày: không chào lại", g7.line?.context !== "chao_sang", g7.line);
+    const amberRow = (await db.select().from(userCharacters).where(and(eq(userCharacters.userId, e.id), eq(userCharacters.characterId, "amber"))))[0];
+    check("dòng amber giữ meta.greetedOn = hôm nay; Amber vẫn unlockedAt null trong phản hồi", (amberRow?.meta as { greetedOn?: string } | null)?.greetedOn === today
+      && g7.characters.find((x) => x.id === "amber")?.unlockedAt === null, { meta: amberRow?.meta });
+    const e2 = await mk(); extraUsers.push(e2.id);
+    await db.insert(tasks).values({ userId: e2.id, title: "Việc trưa", status: "PREP", dueDate: today, importance: 3, urgency: 3 });
+    const g12 = await buildWorldState(e2.id, at(12));
+    check("12:00 (ngoài 5:00–11:00): không chào sáng", g12.line?.context !== "chao_sang", g12.line);
+
+    // ---- Kiều Lâu: cảnh báo tách sang lib/kieu-lau-alerts.ts — route trả đúng như trước; {count} của lời thoại = số cảnh báo ----
+    const f = await mk(); extraUsers.push(f.id);
+    const [tk] = await db.insert(tasks).values({ userId: f.id, title: "Nộp hồ sơ", status: "PREP", dueDate: today, importance: 3, urgency: 3, notifyDeadline: true }).returning({ id: tasks.id });
+    const mb = monthBoundsOfIso(today);
+    const [accF] = await db.insert(financeAccounts).values({ userId: f.id, name: "Ví", type: "CASH" }).returning({ id: financeAccounts.id });
+    const [catF] = await db.insert(financeCategories).values({ userId: f.id, name: "Ăn uống", kind: "EXPENSE" }).returning({ id: financeCategories.id });
+    const [pF] = await db.insert(projects).values({ userId: f.id, name: "Tháng này", type: "FINANCE", startDate: mb.start, endDate: mb.end }).returning({ id: projects.id });
+    const [bF] = await db.insert(financeBudgets).values({ userId: f.id, projectId: pF.id, categoryId: catF.id, limitAmount: "100000" }).returning({ id: financeBudgets.id });
+    await db.insert(financeTransactions).values({ userId: f.id, projectId: pF.id, accountId: accF.id, categoryId: catF.id, kind: "EXPENSE", amount: "150000" });
+    const nf = await call(await signAccessToken(f.id), "/kieu-lau/notifications");
+    check("Kiều Lâu notifications: TASK_DUE + BUDGET_EXCEEDED đúng id / tiêu đề / href như trước",
+      nf.s === 200 && JSON.stringify(nf.j.alerts.map((x: { id: string; kind: string; title: string; href: string }) => [x.id, x.kind, x.title, x.href])) === JSON.stringify([
+        [`task:${tk.id}`, "TASK_DUE", 'Sắp/đã trễ hạn: "Nộp hồ sơ"', "/du-an"],
+        [`budget:${bF.id}`, "BUDGET_EXCEEDED", 'Vượt ngân sách "Ăn uống"', `/finance/${pF.id}`],
+      ]) && Array.isArray(nf.j.recentActivity), nf.j);
+    const sf = await buildWorldState(f.id, at(14));
+    check("{count} của lời thoại = số cảnh báo Kiều Lâu (2); việc hạn hôm nay có {hours}", sf.line?.vars.count === 2 && sf.line?.vars.task === "Nộp hồ sơ" && sf.line?.vars.hours === 10, sf.line);
+
     const httpD = await call(await signAccessToken(d.id), "/world/state");
     check("route HTTP vẫn dùng hằng số thật (môn tạm ≠ ENGLISH_SUBJECT_ID ⇒ chuỗi 0), Trà Sư đã mời vẫn giữ",
       subj.id !== ENGLISH_SUBJECT_ID && httpD.j.streakEnglish === 0 && httpD.j.carpStage === 1 && httpD.j.characters.find((x: { id: string }) => x.id === "traSu").unlocked === true, httpD.j);
 
     console.log("Mẫu JSON (user tạm A, lần 2):", JSON.stringify({ ...s2.j, characters: s2.j.characters.map((x: { id: string; unlocked: boolean; progress: unknown }) => [x.id, x.unlocked, x.progress]) }));
   } finally {
-    await db.delete(users).where(inArray(users.id, [a.id, b.id, c.id, d.id])); // cascade: môn, buổi học, routine, tháng tài chính, user_characters, hoạt động
+    await db.delete(users).where(inArray(users.id, [a.id, b.id, c.id, d.id, ...extraUsers])); // cascade: môn, buổi học, routine, tháng tài chính, user_characters, hoạt động
   }
   console.log(fails ? `${fails} FAIL` : "ALL PASS");
   process.exit(fails ? 1 : 0);

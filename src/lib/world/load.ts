@@ -4,14 +4,14 @@
 //   (chỉ bảng có user_id; Tàng Kinh Các dùng chung nên chỉ tính vào sương của tòa đó)
 // - sương: Nghị Sự Đường = DU_AN/FINANCE + routine_logs (tick routine không ghi activity); Tàng Kinh Các = LEARN + publications / documents /
 //   highlights (bảng không có user_id, Tàng Kinh Các dùng chung theo đăng nhập); Trà Đình = TRA_DINH + study_logs + study_card_reviews; Kiều Lâu = KIEU_LAU/MUSIC.
-import { and, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lte, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activityLogs, documents, financeBudgets, financeTransactions, highlights, projects, publications, routineLogs, routines,
-  sleepLogs, studyCardReviews, studyLogs, studySubjects, workoutExercises,
+  sleepLogs, studyCardReviews, studyLogs, studySubjects, tasks, workoutExercises,
 } from "@/db/schema";
 import { addDaysIso } from "@/lib/deadline-alert";
-import { studyRoutineExtras, subjectStudyStats } from "@/lib/study-days";
+import { dayTotal, studyRoutineExtras, subjectStudyStats } from "@/lib/study-days";
 import { vnDayStart } from "@/lib/vn-time";
 import { ENGLISH_SUBJECT_ID, EXCLUDED_ACTIONS, SOURCE_TOWER, WORLD_LOOKBACK_DAYS, type Tower } from "./config";
 import { toVnDays, type FinanceMonth, type LaiDoRoutine, type WorkoutLog } from "./rules";
@@ -28,6 +28,10 @@ export type WorldData = {
   /** Ngày VN đọc xong của sách READ (để Thư Đồng lọc theo năm). */
   booksFinished: string[];
   financeMonths: FinanceMonth[];
+  /** Phút Tiếng Anh hôm nay + mục tiêu ngày của môn (null khi chưa có môn Tiếng Anh của user). */
+  englishToday: { minutes: number; goal: number | null } | null;
+  /** Việc chưa xong đến hạn hôm nay hoặc quá hạn, hạn sớm nhất trước (tối đa 20). */
+  dueTasks: Array<{ title: string; dueDate: string }>;
 };
 
 const VN_DATE = (col: unknown) => sql<string>`to_char((${col}) at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')`;
@@ -85,9 +89,13 @@ export async function loadWorldData(userId: string, today: string, opts: WorldLo
 
   // ---- chuỗi Tiếng Anh (Trà Sư, Cá Chép) — theo id môn trong config, chỉ khi môn thuộc user ----
   let streakEnglish = 0;
+  let englishToday: WorldData["englishToday"] = null;
   if (englishId) {
     const subj = await db.select().from(studySubjects).where(and(eq(studySubjects.id, englishId), eq(studySubjects.userId, userId)));
-    if (subj.length) streakEnglish = (await subjectStudyStats(db, userId, subj, today)).get(englishId)?.streak ?? 0;
+    if (subj.length) {
+      streakEnglish = (await subjectStudyStats(db, userId, subj, today)).get(englishId)?.streak ?? 0;
+      englishToday = { minutes: await dayTotal(db, englishId, today), goal: subj[0].dailyGoalMinutes };
+    }
   }
 
   // ---- tháng tài chính (Bà Chúa Kho) ----
@@ -128,6 +136,10 @@ export async function loadWorldData(userId: string, today: string, opts: WorldLo
     workoutLogs,
     streakEnglish,
     // mỗi sách một ngày (KHÔNG bỏ trùng: hai sách xong cùng ngày là hai sách)
+    englishToday,
+    dueTasks: await db.select({ title: tasks.title, dueDate: tasks.dueDate }).from(tasks)
+      .where(and(eq(tasks.userId, userId), ne(tasks.status, "DONE"), isNotNull(tasks.dueDate), lte(tasks.dueDate, today)))
+      .orderBy(asc(tasks.dueDate), asc(tasks.createdAt)).limit(20) as Array<{ title: string; dueDate: string }>,
     booksFinished: pubs.filter((p) => p.status === "READ" && p.dateFinished).flatMap((p) => toVnDays([p.dateFinished])),
     financeMonths,
   };

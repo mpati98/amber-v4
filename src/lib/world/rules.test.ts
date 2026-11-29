@@ -206,7 +206,7 @@ test("evaluateWorld: ghép luật, sương theo ngày gần nhất của từng 
     today: T,
     activeDays: [back(40), back(1)],
     towerDays: { nghisu: [back(1)], tangkinh: [], tradinh: [back(3)], kieulau: [back(10), T] },
-    laiDoRoutines: [], workoutLogs: [], streakEnglish: 55, booksFinished: [], financeMonths: [],
+    laiDoRoutines: [], workoutLogs: [], streakEnglish: 55, booksFinished: [], financeMonths: [], englishToday: null, dueTasks: [],
   });
   assert.deepEqual([...ev.met], ["ongTao", "traSu"]); // chuỗi 55 ≥ 30
   assert.deepEqual(ev.fog, { nghisu: 0.2, tangkinh: 1, tradinh: 0.6, kieulau: 0 });
