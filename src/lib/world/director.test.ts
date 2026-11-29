@@ -88,9 +88,18 @@ test("sương ≥ 0.6: Trà Đình + Trà Sư đã mời + còn phút Tiếng An
   assert.deepEqual([r.line?.characterId, r.line?.context, r.line?.vars.remaining, r.line?.vars.zone], ["traSu", "nhac_viec", 20, "Trà Đình"]);
 });
 
-test("sương: Trà Sư không có suong_day và thiếu biến nhac_viec → amber.suong_day với zone của tòa", () => {
+test("sương: chủ tòa đã mời tự nói — Trà Sư (thiếu biến nhac_viec) → traSu.suong_day; Thư Đồng → thuDong.suong_day", () => {
   const r = direct(base({ invited: [inv("traSu", "2026-11-01T00:00:00Z", "x")], fog: { nghisu: 0, tangkinh: 0, tradinh: 0.8, kieulau: 0 } }), first);
-  assert.deepEqual([r.line?.characterId, r.line?.context, r.line?.vars.zone], ["amber", "suong_day", "Trà Đình"]);
+  assert.deepEqual([r.line?.characterId, r.line?.context, r.line?.vars.zone], ["traSu", "suong_day", "Trà Đình"]);
+  const t = direct(base({ invited: [inv("thuDong", "2026-11-01T00:00:00Z", "x")], fog: { nghisu: 0, tangkinh: 0.7, tradinh: 0, kieulau: 0 } }), first);
+  assert.deepEqual([t.line?.characterId, t.line?.context, t.line?.vars.zone], ["thuDong", "suong_day", "Tàng Kinh Các"]);
+});
+
+test("sương: chủ tòa CHƯA mời → Amber nói thay (Trà Đình, Tàng Kinh Các)", () => {
+  for (const [tower, zone] of [["tradinh", "Trà Đình"], ["tangkinh", "Tàng Kinh Các"]] as const) {
+    const r = direct(base({ fog: { nghisu: 0, tangkinh: 0, tradinh: 0, kieulau: 0, [tower]: 1 } }), first);
+    assert.deepEqual([r.line?.characterId, r.line?.context, r.line?.vars.zone], ["amber", "suong_day", zone]);
+  }
 });
 
 test("sương: chủ tòa chưa mời → Amber; Kiều Lâu + Lái Đò đã mời → laiDo.suong_day; tòa đậm nhất trước; 0.59 không tính", () => {
@@ -139,6 +148,7 @@ test("buildVars: chỉ có biến có thật; 0 việc ⇒ không có task / tas
 test("contextUsable: thiếu biến thì bỏ ngữ cảnh; nhân vật không có ngữ cảnh ⇒ false", () => {
   assert.equal(contextUsable("amber", "chao_sang", {}), false);
   assert.equal(contextUsable("amber", "chao_sang", { task: "x" }), true);
-  assert.equal(contextUsable("traSu", "suong_day", { zone: "Trà Đình" }), false);
+  assert.equal(contextUsable("traSu", "suong_day", {}), true, "Trà Sư có suong_day (f91b717), không cần biến");
+  assert.equal(contextUsable("giong", "suong_day", { zone: "Nghị Sự Đường" }), false, "Gióng không có suong_day");
   assert.equal(contextUsable("amber", "khen", {}), true, "amber.khen có câu không cần biến");
 });

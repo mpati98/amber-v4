@@ -4,7 +4,8 @@
 //   a. ra mắt: Môn Khách đã mời mà chưa ra mắt (introducedAt trống), unlockedAt cũ nhất trước → gap_lan_dau (Cuội: o_lai — không có gap_lan_dau)
 //   b. Cuội đang hiện (present, chưa stayed) → suong_day | du_do
 //   c. lần gọi đầu trong ngày VN, 05:00 ≤ giờ < 11:00, chưa chào hôm nay → amber.chao_sang
-//   d. tòa có fog ≥ 0.6 (đậm nhất trước) → Môn Khách của tòa (chưa mời ⇒ amber) → nhac_viec nếu đủ biến, không thì suong_day; vẫn không ⇒ amber.suong_day
+//   d. tòa có fog ≥ 0.6 (đậm nhất trước) → chủ tòa nói nếu đã mời (traSu, thuDong, laiDo đều có suong_day; Nghị Sự Đường là amber), chưa mời ⇒ amber;
+//      nhac_viec nếu đủ biến, không thì suong_day; chủ tòa không có câu nào dùng được (dự phòng) ⇒ amber.suong_day
 //   e. hôm nay đủ mục tiêu phút Tiếng Anh → traSu.khen (chưa mời ⇒ amber.khen)
 //   f. còn lại → tan_gau của một Môn Khách đã mời (gồm Amber), ngẫu nhiên
 // Mỗi ngữ cảnh chỉ được chọn khi có đủ biến mà ÍT NHẤT MỘT câu mẫu cần (CONTEXT_VARS); thiếu thì bỏ qua sang mức sau.
@@ -12,13 +13,13 @@
 import type { CharacterId, Tower } from "./config";
 
 /**
- * Biến cần của từng câu mẫu, theo (nhân vật, ngữ cảnh) — chép từ gói character `lineVarSets` (loi-thoai.js, commit ab462fb).
+ * Biến cần của từng câu mẫu, theo (nhân vật, ngữ cảnh) — chép từ gói character `lineVarSets` (loi-thoai.js, commit f91b717: thêm suong_day cho traSu, thuDong).
  * Đổi câu mẫu có thêm / bớt biến ⇒ cập nhật bảng này. Ngữ cảnh không có trong bảng = nhân vật không có câu cho ngữ cảnh đó.
  */
 export const CONTEXT_VARS: Readonly<Record<string, Readonly<Record<string, readonly (readonly string[])[]>>>> = {
   amber: { gap_lan_dau: [[]], chao_sang: [["task", "task_count"], ["task"]], nhac_viec: [["hours", "task"], ["goal", "minutes"]], khen: [["streak"], []], quay_lai: [[]], suong_day: [["zone"]], tan_gau: [[]] },
-  traSu: { gap_lan_dau: [[]], chao_sang: [[]], nhac_viec: [["remaining"]], khen: [["streak"]], quay_lai: [[]], tan_gau: [[]] },
-  thuDong: { gap_lan_dau: [[]], chao_sang: [[]], nhac_viec: [["book", "days"]], khen: [["book"]], tan_gau: [[]] },
+  traSu: { gap_lan_dau: [[]], chao_sang: [[]], nhac_viec: [["remaining"]], khen: [["streak"]], quay_lai: [[]], tan_gau: [[]], suong_day: [[]] },
+  thuDong: { gap_lan_dau: [[]], chao_sang: [[]], nhac_viec: [["book", "days"]], khen: [["book"]], tan_gau: [[]], suong_day: [[]] },
   giong: { gap_lan_dau: [[]], chao_sang: [[], []], nhac_viec: [[], ["minutes"]], khen: [[], ["streak"]], quay_lai: [[]] },
   baChuaKho: { gap_lan_dau: [[]], chao_sang: [["budget_left", "category"]], nhac_viec: [["category", "day", "percent"]], khen: [["saved"]], am_quy: [["wallet"]] },
   ongTao: { gap_lan_dau: [[]], chao_sang: [[]], khen: [[]], bao_cao_nam: [["books", "study_hours", "tasks_done"]], tan_gau: [[]] },

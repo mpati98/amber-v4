@@ -185,6 +185,20 @@ async function main() {
     const sf = await buildWorldState(f.id, at(14));
     check("{count} của lời thoại = số cảnh báo Kiều Lâu (2); việc hạn hôm nay có {hours}", sf.line?.vars.count === 2 && sf.line?.vars.task === "Nộp hồ sơ" && sf.line?.vars.hours === 10, sf.line);
 
+    // ---- sương dày ở Trà Đình: chủ tòa đã mời tự nói suong_day; chưa mời thì Amber nói thay ----
+    const mkFoggyTradinh = async (withTraSu: boolean) => {
+      const u = await mk(); extraUsers.push(u.id);
+      // hoạt động hôm nay ở 3 tòa còn lại ⇒ chỉ Trà Đình còn sương = 1 (Cuội không hiện: có hoạt động hôm nay)
+      for (const source of ["DU_AN", "LEARN", "KIEU_LAU"] as const) await db.insert(activityLogs).values({ userId: u.id, source, action: "x.done", title: "Hôm nay", createdAt: at(9) });
+      if (withTraSu) await db.insert(userCharacters).values({ userId: u.id, characterId: "traSu", meta: { introducedAt: at(8).toISOString() } });
+      return buildWorldState(u.id, at(14));
+    };
+    const fogT = await mkFoggyTradinh(true);
+    check("Trà Đình sương 1 + Trà Sư đã mời (đã ra mắt): traSu.suong_day, zone Trà Đình", fogT.fog.tradinh === 1 && fogT.fog.nghisu === 0
+      && fogT.line?.characterId === "traSu" && fogT.line.context === "suong_day" && fogT.line.vars.zone === "Trà Đình", { fog: fogT.fog, line: fogT.line });
+    const fogA = await mkFoggyTradinh(false);
+    check("Trà Đình sương 1, Trà Sư chưa mời: Amber nói thay (amber.suong_day)", fogA.line?.characterId === "amber" && fogA.line.context === "suong_day" && fogA.line.vars.zone === "Trà Đình", fogA.line);
+
     const httpD = await call(await signAccessToken(d.id), "/world/state");
     check("route HTTP vẫn dùng hằng số thật (môn tạm ≠ ENGLISH_SUBJECT_ID ⇒ chuỗi 0), Trà Sư đã mời vẫn giữ",
       subj.id !== ENGLISH_SUBJECT_ID && httpD.j.streakEnglish === 0 && httpD.j.carpStage === 1 && httpD.j.characters.find((x: { id: string }) => x.id === "traSu").unlocked === true, httpD.j);
